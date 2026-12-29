@@ -1,4 +1,5 @@
 import React from 'react';
+import { parseISO } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface DateSelectorProps {
@@ -33,7 +34,7 @@ const DateSelector: React.FC<DateSelectorProps> = ({
   
   // Function to format the date for display
   const formatDateDisplay = (dateString: string) => {
-    const date = new Date(dateString);
+    const date = parseISO(dateString);
     return new Intl.DateTimeFormat('en-US', {
       weekday: 'short',
       month: 'short',

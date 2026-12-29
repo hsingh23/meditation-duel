@@ -14,13 +14,13 @@ const LogMeditation: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState(availableDates[0]);
   
   const { user } = useAuth();
-  const { loading, getEntryForDate, saveEntry, users, entries } = useMeditation(user); // Add entries here
+  const { saving, error, getEntryForDate, saveEntry, users, entries } = useMeditation(user); // Add entries here
   
   // Get the existing entry for the selected date
   const existingEntry = getEntryForDate(selectedDate);
 
   // Find current user's stats
-  const currentUserStats = users.find(u => u.id === user?.id)?.stats;
+  const currentUserStats = users.find(u => u.uid === user?.uid)?.stats;
   
   return (
     <div className="max-w-lg mx-auto">
@@ -46,6 +46,12 @@ const LogMeditation: React.FC = () => {
         </div>
       )}
 
+      {error && (
+        <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-lg text-sm">
+          {error}
+        </div>
+      )}
+
       <DateSelector
         dates={availableDates}
         selectedDate={selectedDate}
@@ -56,7 +62,7 @@ const LogMeditation: React.FC = () => {
         date={selectedDate}
         existingEntry={existingEntry}
         onSave={saveEntry}
-        loading={loading}
+        isSaving={saving}
       />
 
       {user && entries && (

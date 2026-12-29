@@ -1,5 +1,5 @@
 import React from 'react';
-import { format, eachDayOfInterval, isSameDay, subDays, startOfDay } from 'date-fns';
+import { format, eachDayOfInterval, isSameDay, subDays, startOfDay, parseISO } from 'date-fns';
 import { MeditationEntry, UserWithStats } from '../../types'; // Updated to UserWithStats
 import { formatDuration } from '../../utils/helpers';
 
@@ -35,14 +35,14 @@ const MiniCalendarView: React.FC<MiniCalendarViewProps> = ({ allEntries, display
 
   const getDailyMeditationData = (day: Date) => {
     const displayUserEntry = allEntries.find(
-      (entry) => entry.userId === displayUser.uid && isSameDay(new Date(entry.date), day)
+      (entry) => entry.userId === displayUser.uid && isSameDay(parseISO(entry.date), day)
     );
     const displayUserMinutes = displayUserEntry?.totalMinutes || 0;
     
     let didDisplayUserWin = false;
     if (opponentUser && opponentUser.uid) {
       const opponentUserEntry = allEntries.find(
-        (entry) => entry.userId === opponentUser.uid && isSameDay(new Date(entry.date), day)
+        (entry) => entry.userId === opponentUser.uid && isSameDay(parseISO(entry.date), day)
       );
       const opponentUserMinutes = opponentUserEntry?.totalMinutes || 0;
       didDisplayUserWin =  displayUserMinutes >= opponentUserMinutes;

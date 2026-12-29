@@ -1,4 +1,4 @@
-import { format, subDays, startOfWeek, endOfWeek, parseISO, isWithinInterval, getDayOfYear as dateFnsGetDayOfYear, getYear as dateFnsGetYear } from 'date-fns';
+import { format, subDays, startOfWeek, endOfWeek, parseISO, isWithinInterval } from 'date-fns';
 import { MeditationEntry, User } from '../types'; // Ensure User is imported
 import { USER_IDS } from '../firebase/config';
 
@@ -24,18 +24,6 @@ export const getPreviousDays = (count: number): string[] => {
 
 export const getTodayDate = (): string => {
   return formatDate(new Date());
-};
-
-export const getDayOfYear = (date: Date): number => {
-  return dateFnsGetDayOfYear(date);
-};
-
-export const getYear = (date: Date): number => {
-  return dateFnsGetYear(date);
-};
-
-export const calculateTotalMinutes = (hours: number, minutes: number): number => {
-  return hours * 60 + minutes;
 };
 
 export const formatDuration = (totalMinutes: number): string => {
@@ -71,8 +59,8 @@ export const calculateMeditationStats = (entries: MeditationEntry[], userId: str
   
   const weeklyTotal = thisWeekEntries.reduce((sum, entry) => sum + entry.totalMinutes, 0);
   
-  // Overall total
-  const overallTotal = userEntries.reduce((sum, entry) => sum + entry.totalMinutes, 0);
+  // Overall total for the current year
+  const overallTotal = userEntries.filter(entry => entry.date.startsWith(todayDate.slice(0, 4))).reduce((sum, entry) => sum + entry.totalMinutes, 0);
   
   return {
     today: todayTotal,

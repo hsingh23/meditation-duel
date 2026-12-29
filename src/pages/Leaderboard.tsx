@@ -12,7 +12,7 @@ import { UserWithStats } from '../types';
 
 const Leaderboard: React.FC = () => {
   const { user: currentUser } = useAuth();
-  const { users, loading, saving, refreshEntries, saveEntry, getEntryForDate, entries } = useMeditation(currentUser); 
+  const { users, loading, saving, error, refreshEntries, saveEntry, getEntryForDate, entries } = useMeditation(currentUser); 
 
   // Get today's date for the simplified log form
   const todayDate = getPreviousDays(1)[0];
@@ -55,6 +55,12 @@ const Leaderboard: React.FC = () => {
             Total meditation time: <span className="font-medium">{formatDuration(totalMeditationMinutes)}</span>
           </p>
         </motion.div>
+
+        {error && (
+          <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">
+            {error}
+          </div>
+        )}
 
         {/* Log Meditation Form (Simplified for today) */} 
         {currentUser && (
