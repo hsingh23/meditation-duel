@@ -18,7 +18,8 @@ npm run preview  # serve the built app
 npm run lint     # ESLint (eslint .)
 ```
 
-There are **no tests** in this repo. `npm run build` does not run `tsc` — use
+`npm test` runs `node --test` over `src/utils/*.test.mjs` (needs Node 22+ and
+installed dependencies). `npm run build` does not run `tsc` — use
 `npx tsc -p tsconfig.app.json --noEmit` for a type check if you want one.
 
 ## Architecture map
@@ -38,13 +39,14 @@ State lives in two hooks (no global store):
   useMeditation(currentUser) -> { entries, users, loading, saving, error,
                                   saveEntry, getEntryForDate, refreshEntries }
                  - reads  Firestore doc meditationLogsByYear/{currentYear}
-                 - writes  same doc via setDoc(..., { merge: true })
+                   (plus last year's doc during the first 6 days of January)
+                 - writes only the player's own day via setDoc(..., { merge: true })
                  - saveEntry(dateStr, hours, minutes) does optimistic update,
-                   then read-modify-write of the whole yearly doc, then refetch
+                   then the write, then refetch
 ```
 
 Data flow: `meditationLogsByYear/{year}` is `{ [uid]: { [dayOfYear]: hoursFloat }}`.
-`fetchEntries` expands that into a flat `MeditationEntry[]` (minutes),
+`entriesFromYearlyLog` expands that into a flat `MeditationEntry[]` (minutes),
 `calculateMeditationStats` derives today/thisWeek/overall per player.
 
 ## Conventions
@@ -66,33 +68,23 @@ Data flow: `meditationLogsByYear/{year}` is `{ [uid]: { [dayOfYear]: hoursFloat 
   Changing players means editing both files.
 - **`User.id` has two meanings.** `getUserInfo` sets `id` to the Firebase UID,
   while `useMeditation.fetchEntries` builds users with `id: 'harsh' | 'arta'`.
-  As a result `users.find(u => u.id === user?.id)` in `LogMeditation.tsx` never
-  matches and the "Your Progress" box silently does not render. Match on `uid`,
-  not `id`, when touching this code.
+  Match on `uid`, not `id`.
+- **Parse `yyyy-MM-dd` strings with `parseISO`, never `new Date(str)`.** The
+  latter is midnight UTC, which is the previous day anywhere in the Americas.
 - **Dynamic Tailwind classes don't compile.** `bg-${u.color}` in
   `Leaderboard.tsx` is invisible to Tailwind's JIT; the working code paths use
   explicit ternaries (`u.color === 'red-500' ? 'bg-red-100' : ...`). Never rely
   on interpolated class names.
-- **Only the current year is read.** `fetchEntries` loads just
-  `meditationLogsByYear/{currentYear}`, so "Overall" resets every Jan 1 and no
-  historical year is ever shown.
-- **Read-modify-write race.** `saveEntry` fetches the whole yearly doc, mutates
-  the player's day, and `setDoc(..., {merge: true})`s it back. Two simultaneous
-  saves from different players can drop one another's updates. Accepted risk
-  for a 2-player app; use a transaction if this ever matters.
+- **"Overall" is the current year.** It resets every Jan 1, and older years are
+  not shown.
 - **`firestore.rules` still contains the legacy `meditationEntries` collection**
   (per-entry docs) that the code no longer writes; the active collection
   `meditationLogsByYear` allows writes from *any* authenticated user, not just
   the owner of the data (fields are not per-player enforced).
-- **`src/App.tsx` is dead template scaffolding** — `main.tsx` renders
-  `Routes.tsx` directly. Don't add code to `App.tsx`.
-- Several Firestore functions are imported in `useMeditation.ts` but unused
-  (`collection`, `query`, `orderBy`, `getDocs`, `addDoc`, `updateDoc`) — leftovers
-  from the pre-migration storage model.
 
 ## Verifying changes
 
-1. `npm run lint` passes.
+1. `npm test` and `npm run lint` pass.
 2. `npx tsc -p tsconfig.app.json --noEmit` passes (build alone won't type-check).
 3. `npm run dev`, then manually: sign in with an allow-listed account, log a
    session for today on the Leaderboard, confirm the entry appears in the mini

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { format, addMonths, subMonths, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, isSameDay, getDay } from 'date-fns';
+import { format, addMonths, subMonths, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, isSameDay, parseISO } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MeditationEntry } from '../../types';
 import { formatDuration } from '../../utils/helpers';
@@ -25,7 +25,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ entries, currentUserId }) =
   const days = eachDayOfInterval({ start: startDate, end: endDate });
 
   const getEntryForDay = (day: Date) => {
-    return userEntries.find(entry => isSameDay(new Date(entry.date), day));
+    return userEntries.find(entry => isSameDay(parseISO(entry.date), day));
   };
 
   return (

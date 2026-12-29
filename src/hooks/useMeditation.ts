@@ -1,18 +1,9 @@
 import { useState, useEffect } from 'react';
-import { 
-  collection, 
-  query, 
-  orderBy, 
-  getDocs, 
-  addDoc, 
-  updateDoc, 
-  doc, 
-  setDoc,
-  getDoc 
-} from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { db, USER_IDS } from '../firebase/config';
 import { MeditationEntry, User, UserWithStats, YearlyMeditationLog, MeditationFormData } from '../types'; // Import MeditationFormData
-import { calculateMeditationStats, formatDate, getDayOfYear, getYear } from '../utils/helpers'; // Removed getTodayDate
+import { calculateMeditationStats } from '../utils/helpers';
+import { entriesFromYearlyLog, yearlyLogKey, yearsToLoad } from '../utils/yearlyLog';
 
 export const useMeditation = (currentUser: User | null) => {
   const [entries, setEntries] = useState<MeditationEntry[]>([]);
@@ -32,28 +23,13 @@ export const useMeditation = (currentUser: User | null) => {
         return;
       }
 
-      const currentYear = getYear(new Date());
-      const yearlyLogDocRef = doc(db, 'meditationLogsByYear', String(currentYear));
-      const docSnap = await getDoc(yearlyLogDocRef);
-
-      let yearlyLog: YearlyMeditationLog = {};
-      if (docSnap.exists()) {
-        yearlyLog = docSnap.data() as YearlyMeditationLog;
-      }
-
-      const fetchedEntries: MeditationEntry[] = [];
-      for (const userId in yearlyLog) {
-        for (const dayOfYear in yearlyLog[userId]) {
-          const date = new Date(currentYear, 0); // Start of the year
-          date.setDate(parseInt(dayOfYear)); // Set day of year
-          fetchedEntries.push({
-            id: `${currentYear}-${userId}-${dayOfYear}`,
-            userId,
-            date: formatDate(date),
-            totalMinutes: yearlyLog[userId][dayOfYear] * 60, // Convert hours to minutes
-          });
-        }
-      }
+      const yearlyEntries = await Promise.all(
+        yearsToLoad(new Date()).map(async year => {
+          const docSnap = await getDoc(doc(db, 'meditationLogsByYear', String(year)));
+          return entriesFromYearlyLog(year, (docSnap.data() ?? {}) as YearlyMeditationLog);
+        })
+      );
+      const fetchedEntries: MeditationEntry[] = yearlyEntries.flat();
 
       setEntries(fetchedEntries);
 
@@ -106,9 +82,7 @@ export const useMeditation = (currentUser: User | null) => {
       setSaving(true); // Use saving state
       setError(null);
       
-      const date = new Date(dateString);
-      const year = getYear(date);
-      const dayOfYear = getDayOfYear(date);
+      const { year, dayOfYear } = yearlyLogKey(dateString);
       const totalHours = validHours + validMinutes / 60;
       const totalMinutesForOptimisticUpdate = validHours * 60 + validMinutes;
 
@@ -116,15 +90,13 @@ export const useMeditation = (currentUser: User | null) => {
       const optimisticEntry: MeditationEntry = {
         id: `${year}-${currentUser.uid}-${dayOfYear}`, // Temporary ID, might not be perfect but good for UI
         userId: currentUser.uid,
-        date: formatDate(date),
+        date: dateString,
         totalMinutes: totalMinutesForOptimisticUpdate,
       };
 
       setEntries(prevEntries => {
         const existingIndex = prevEntries.findIndex(
-          e => e.userId === currentUser.uid && 
-               getYear(new Date(e.date)) === year && 
-               getDayOfYear(new Date(e.date)) === dayOfYear
+          e => e.userId === currentUser.uid && e.date === dateString
         );
         if (existingIndex !== -1) {
           const updatedEntries = [...prevEntries];
@@ -143,7 +115,7 @@ export const useMeditation = (currentUser: User | null) => {
           const tempEntries = entries.filter(e => e.userId !== currentUser.uid);
           const currentUserEntries = entries.filter(e => e.userId === currentUser.uid);
           const existingOptimisticIndex = currentUserEntries.findIndex(
-            e => getYear(new Date(e.date)) === year && getDayOfYear(new Date(e.date)) === dayOfYear
+            e => e.date === dateString
           );
           if (existingOptimisticIndex !== -1) {
             currentUserEntries[existingOptimisticIndex] = optimisticEntry;
@@ -159,28 +131,15 @@ export const useMeditation = (currentUser: User | null) => {
 
 
       const yearlyLogDocRef = doc(db, 'meditationLogsByYear', String(year));
-      
-      const docSnap = await getDoc(yearlyLogDocRef);
-      let yearlyLog: YearlyMeditationLog = {};
-      if (docSnap.exists()) {
-        yearlyLog = docSnap.data() as YearlyMeditationLog;
-      }
-
-      if (!yearlyLog[currentUser.uid]) {
-        yearlyLog[currentUser.uid] = {};
-      }
-      yearlyLog[currentUser.uid][dayOfYear] = totalHours;
-
-      await setDoc(yearlyLogDocRef, yearlyLog, { merge: true });
+      await setDoc(yearlyLogDocRef, { [currentUser.uid]: { [dayOfYear]: totalHours } }, { merge: true });
       
       // Refresh entries to get final consistent state
       await fetchEntries();
       
     } catch (err) {
       console.error('Error saving meditation entry: ', err);
+      await fetchEntries(); // Reverts the optimistic update; also clears error, so set it after
       setError('Failed to save meditation data');
-      // Optionally, revert optimistic update here if needed by re-fetching or restoring previous state
-      await fetchEntries(); // Re-fetch to ensure UI consistency on error
     } finally {
       setSaving(false); // Use saving state
     }
@@ -190,15 +149,7 @@ export const useMeditation = (currentUser: User | null) => {
   const getEntryForDate = (dateString: string): MeditationFormData | null => {
     if (!currentUser || !currentUser.uid) return null;
 
-    const date = new Date(dateString);
-    const year = getYear(date);
-    const dayOfYear = getDayOfYear(date);
-    
-    const foundEntry = entries.find(e => 
-      e.userId === currentUser.uid && 
-      getYear(new Date(e.date)) === year && 
-      getDayOfYear(new Date(e.date)) === dayOfYear
-    );
+    const foundEntry = entries.find(e => e.userId === currentUser.uid && e.date === dateString);
 
     if (foundEntry) {
       const totalMinutes = foundEntry.totalMinutes;
